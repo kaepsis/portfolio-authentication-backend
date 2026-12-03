@@ -1,9 +1,8 @@
 {
   "name": "pf-admin-dashboard",
-  "build": {
-    "dockerfile": "../Dockerfile",
-    "context": ".."
-  },
+  "dockerComposeFile": "../compose.yml",
+  "service": "app",
+  "workspaceFolder": "/app",
   "customizations": {
     "vscode": {
       "extensions": [

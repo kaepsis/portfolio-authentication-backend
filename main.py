@@ -9,8 +9,7 @@ class AdminDashboard:
     def __init__(self, title: str = "Admin Dashboard") -> None:
         self.api = FastAPI(title=title)
         self.db = Database()
-        self.db.create_tables()
-        self.user_service = UserService()
+        self.user_service = UserService(db=self.db)
         self.api.state.user_service = self.user_service
         self._register_healthcheck()
 

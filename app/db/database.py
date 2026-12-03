@@ -4,7 +4,6 @@ from sqlalchemy.orm import Session, sessionmaker
 from contextlib import contextmanager
 from collections.abc import Generator
 
-from app.db.objects.models import Base
 
 def build_mariadb_url() -> str:
     user: str = os.getenv("MARIADB_USER", "default_user")
@@ -26,11 +25,9 @@ class Database:
         self._session_factory = sessionmaker(
             bind=self.engine,
             autoflush=False,
-            autocommit=False
+            autocommit=False,
+            expire_on_commit=False
         )
-
-    def create_tables(self) -> None:
-        Base.metadata.create_all(bind=self.engine)
 
     @contextmanager
     def session(self) -> Generator[Session, None, None]:

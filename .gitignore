@@ -18,3 +18,5 @@ build/
 !.vscode/settings.json
 .DS_Store
 Thumbs.db
+
+test/*

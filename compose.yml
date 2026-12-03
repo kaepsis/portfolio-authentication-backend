@@ -7,9 +7,11 @@ services:
     container_name: pf-admin-dashboard
 
     working_dir: /app
+    env_file: .env
 
     volumes:
       - .:/app
+      - /app/.venv
 
     ports:
       - "8000:8000"
@@ -18,12 +20,44 @@ services:
       PYTHONDONTWRITEBYTECODE: "1"
       PYTHONUNBUFFERED: "1"
       UV_LINK_MODE: copy
+      MARIADB_HOST: db
+      MARIADB_PORT: "3306"
 
+    depends_on:
+      db:
+        condition: service_healthy
+
+    # Applica le migrazioni, poi avvia il server
     command: >
-      uv run uvicorn main:app
-      --host 0.0.0.0
-      --port 8000
-      --reload
+      sh -c "uv run alembic upgrade head
+      && uv run uvicorn main:app --host 0.0.0.0 --port 8000 --reload"
 
     stdin_open: true
     tty: true
+
+  db:
+    image: mariadb:11
+    container_name: pf-admin-dashboard-db
+
+    # Solo le variabili che servono al server: MARIADB_HOST/PORT del .env
+    # verrebbero letti anche dal client mariadb usato dal healthcheck.
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      MARIADB_USER: ${MARIADB_USER}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      MARIADB_DATABASE: ${MARIADB_DATABASE}
+
+    ports:
+      - "3307:3306"
+
+    volumes:
+      - db_data:/var/lib/mysql
+
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  db_data:
