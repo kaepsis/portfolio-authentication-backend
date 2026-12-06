@@ -3,6 +3,7 @@ from typing import Dict
 from app.db.database import Database
 from app.services.user_service import UserService
 from app.api.users_router import router as users_router
+from app.api.auth_router import router as auth_router
 
 class AdminDashboard:
 
@@ -18,5 +19,6 @@ class AdminDashboard:
         def health() -> Dict[str, str]:
             return { "status": "ok" }
         self.api.include_router(users_router)
+        self.api.include_router(auth_router)
 
 app = AdminDashboard().api

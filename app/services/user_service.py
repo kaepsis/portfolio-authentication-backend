@@ -1,31 +1,57 @@
 from app.db.database import Database
 from app.db.objects.models import User
-from typing import List, Optional
-from sqlalchemy import select
-from app.utils.password_utils import hash_password
+from app.db.objects.roles import Role
+from typing import List
+from sqlalchemy import select, func
+from app.utils.password_utils import hash_password, verify_password
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+class EmailAlreadyExists(Exception):
+    pass
+
+class LastAdminError(Exception):
+    pass
 
 class UserService:
 
     def __init__(self, db: Database) -> None:
         self.db = db
+        self._DUMMY_HASH = hash_password("dummy-hash")
+
+    def authenticate(self, email: str, password: str) -> User | None:
+        with self.db.session() as session:
+            user = session.scalar(select(User).where(User.email == email))
+        if user is None:
+            verify_password(self._DUMMY_HASH, password)
+            return None
+        if not verify_password(user.password, password):
+            return None
+        return user
 
     def get_user(self, user_id: int) -> User | None:
         with self.db.session() as session:
             return session.get(User, user_id)
 
     def create_user(self, email: str, password: str) -> User:
-        with self.db.session() as session:
-            user = User(email=email, password=hash_password(password))
-            session.add(user)
-            session.flush()
-            session.refresh(user)
-            return user
+        try:
+            with self.db.session() as session:
+                user = User(email=email, password=hash_password(password))
+                session.add(user)
+                session.flush()
+                session.refresh(user)
+                return user
+        except IntegrityError as e:
+            raise EmailAlreadyExists(email) from e  
 
     def delete_user(self, user_id: int) -> bool:
         with self.db.session() as session:
             user = session.get(User, user_id)
             if user is None:
                 return False
+            deleting_admin = user.role == Role.ADMIN.value
+            if deleting_admin and self._count_admins(session) == 1:
+                raise LastAdminError()
             session.delete(user)
             return True
 
@@ -34,15 +60,30 @@ class UserService:
             statement = select(User)
             return list(session.scalars(statement).all())
 
-    def update_user(self, user_id: int, display_name: str, password: str) -> User | None:
-        user: User | None = self.get_user(user_id)
-        if not user:
-            return None
+    def _count_admins(self, session: Session) -> int:
+        stmt = select(func.count()).select_from(User).where(User.role == Role.ADMIN.value)
+        return session.scalar(stmt) or 0
+
+    def update_user(self, user_id: int, display_name: str | None = None, password: str | None = None) -> User | None:
         with self.db.session() as session:
-            hashed_password = hash_password(password)
-            user.password = hashed_password if user.password != hashed_password else user.password
-            user.display_name = display_name if (user.display_name == "" or user.display_name != display_name) else user.display_name
-            session.add(user)
+            user: User | None = session.get(User, user_id)
+            if user is None:
+                return None
+            if password:
+                user.password = hash_password(password)
+            if display_name:
+                user.display_name = display_name
             session.flush()
-            session.refresh(user)
+            return user
+
+    def change_user_role(self, user_id: int, role: Role) -> User | None:
+        with self.db.session() as session:
+            user: User | None = session.get(User, user_id)
+            if user is None:
+                return None
+            demoting_admin = user.role == Role.ADMIN.value and role != Role.ADMIN
+            if demoting_admin and self._count_admins(session) == 1:
+                raise LastAdminError()
+            user.role = role.value
+            session.flush()
             return user
