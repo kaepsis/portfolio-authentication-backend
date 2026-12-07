@@ -1,20 +1,22 @@
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
 from app.db.database import Database
 from app.db.objects.models import User
 from app.db.objects.roles import Role
-from typing import List
-from sqlalchemy import select, func
 from app.utils.password_utils import hash_password, verify_password
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+
 
 class EmailAlreadyExists(Exception):
     pass
 
+
 class LastAdminError(Exception):
     pass
 
-class UserService:
 
+class UserService:
     def __init__(self, db: Database) -> None:
         self.db = db
         self._DUMMY_HASH = hash_password("dummy-hash")
@@ -42,11 +44,11 @@ class UserService:
                 session.refresh(user)
                 return user
         except IntegrityError as e:
-            raise EmailAlreadyExists(email) from e  
+            raise EmailAlreadyExists(email) from e
 
     def delete_user(self, user_id: int) -> bool:
         with self.db.session() as session:
-            user = session.get(User, user_id)
+            user = session.get(User, user_id, with_for_update=True)
             if user is None:
                 return False
             deleting_admin = user.role == Role.ADMIN.value
@@ -55,30 +57,42 @@ class UserService:
             session.delete(user)
             return True
 
-    def retrieve_all(self) -> List[User]:
+    def retrieve_all(self) -> list[User]:
         with self.db.session() as session:
             statement = select(User)
             return list(session.scalars(statement).all())
 
     def _count_admins(self, session: Session) -> int:
-        stmt = select(func.count()).select_from(User).where(User.role == Role.ADMIN.value)
+        stmt = (
+            select(func.count())
+            .select_from(User)
+            .where(User.role == Role.ADMIN.value)
+            .with_for_update()
+        )
         return session.scalar(stmt) or 0
 
-    def update_user(self, user_id: int, display_name: str | None = None, password: str | None = None) -> User | None:
+    def change_user_displayname(self, user_id: int, display_name: str | None = None) -> User | None:
         with self.db.session() as session:
             user: User | None = session.get(User, user_id)
             if user is None:
                 return None
-            if password:
-                user.password = hash_password(password)
             if display_name:
                 user.display_name = display_name
             session.flush()
             return user
 
-    def change_user_role(self, user_id: int, role: Role) -> User | None:
+    def update_user_password(self, user_id: int, password: str) -> User | None:
         with self.db.session() as session:
             user: User | None = session.get(User, user_id)
+            if user is None:
+                return None
+            user.password = hash_password(password)
+            session.flush()
+            return user
+
+    def change_user_role(self, user_id: int, role: Role) -> User | None:
+        with self.db.session() as session:
+            user: User | None = session.get(User, user_id, with_for_update=True)
             if user is None:
                 return None
             demoting_admin = user.role == Role.ADMIN.value and role != Role.ADMIN

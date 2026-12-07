@@ -1,8 +1,9 @@
 import os
+from collections.abc import Generator
+from contextlib import contextmanager
+
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
-from contextlib import contextmanager
-from collections.abc import Generator
 
 
 def build_mariadb_url() -> str:
@@ -13,24 +14,17 @@ def build_mariadb_url() -> str:
     database: str = os.getenv("MARIADB_DATABASE", "admin_dashboard")
     return f"mysql+pymysql://{user}:{password}@{host}:{port}/{database}?charset=utf8mb4"
 
-class Database:
 
+class Database:
     def __init__(self, database_url: str | None = None) -> None:
         url = database_url or build_mariadb_url()
-        self.engine = create_engine(
-            url,
-            pool_pre_ping=True,
-            pool_recycle=1800
-        )
+        self.engine = create_engine(url, pool_pre_ping=True, pool_recycle=1800)
         self._session_factory = sessionmaker(
-            bind=self.engine,
-            autoflush=False,
-            autocommit=False,
-            expire_on_commit=False
+            bind=self.engine, autoflush=False, autocommit=False, expire_on_commit=False
         )
 
     @contextmanager
-    def session(self) -> Generator[Session, None, None]:
+    def session(self) -> Generator[Session]:
         db = self._session_factory()
         try:
             yield db

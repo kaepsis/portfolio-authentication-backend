@@ -1,17 +1,28 @@
-from sqlalchemy import String
+from datetime import datetime
+
+from sqlalchemy import DateTime, String
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+
 from app.db.objects.roles import Role
+
 
 class Base(DeclarativeBase):
     pass
 
-class User(Base):
 
+class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
     email: Mapped[str] = mapped_column(String(320), nullable=False, unique=True)
     password: Mapped[str] = mapped_column(String(256), nullable=False)
-    display_name: Mapped[str | None] = mapped_column(String(32), nullable=True, server_default="", default="")
+    display_name: Mapped[str | None] = mapped_column(
+        String(32), nullable=True, server_default="", default=""
+    )
     role: Mapped[str] = mapped_column(String(16), nullable=False, server_default=Role.DEFAULT.value)
-    
+
+
+class RevokedToken(Base):
+    __tablename__ = "revoked_tokens"
+    jti: Mapped[str] = mapped_column(String(32), primary_key=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime, nullable=False, index=True)

@@ -1,84 +1,104 @@
-# pf-authentication
+# portfolio-authentication-backend
 
-User authentication API built with **FastAPI**, **SQLAlchemy 2**, **Alembic** and **MariaDB**, running in Docker.
+API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Alembic** e **MariaDB**, eseguita in Docker.
 
-## Features
+## Funzionalità
 
-| Feature | Status | Notes |
+| Funzionalità | Stato | Note |
 |---|---|---|
-| User registration | ✅ Done | `POST /users` — email format and password length (8–128) validated, duplicate email → `409` |
-| Login | ✅ Done | `POST /auth/login` (OAuth2 password flow) returns a JWT access token |
-| JWT authentication | ✅ Done | Every endpoint except registration, login and health check requires a valid token |
-| Role-based authorization | ✅ Done | Admin-only and self-or-admin rules, last-admin protection |
-| Logout | ❌ To do | |
-| Email verification | ❌ To do | |
+| Registrazione utenti | ✅ Fatto | `POST /users` — validazione del formato email e della lunghezza password (8–128), email duplicata → `409` |
+| Login | ✅ Fatto | `POST /auth/login` (flusso OAuth2 password) restituisce un access token JWT |
+| Autenticazione JWT | ✅ Fatto | Tutti gli endpoint tranne registrazione, login e health check richiedono un token valido |
+| Autorizzazione per ruoli | ✅ Fatto | Regole solo-admin e solo-sé-stessi, protezione dell'ultimo admin |
+| Logout | ✅ Fatto | `POST /auth/logout` revoca il token corrente (blocklist tramite `jti`) |
+| Test automatici | 🟡 In corso | pytest + `TestClient` su database SQLite temporaneo |
+| Verifica email | ❌ Da fare | |
 
-### What's done
+### Cosa è fatto
 
-- **Registration** — passwords hashed with **Argon2id** (random salt per password); the password hash is never returned by the API.
-- **Login** — generic error message for wrong email *and* wrong password, plus a dummy hash check so response time does not reveal which emails are registered.
-- **JWT** — HS256 tokens signed with `JWT_SECRET`, 30-minute expiry. The token only carries the user id: role and existence are read from the database on every request, so a demoted or deleted user loses access immediately.
-- **Roles** — `ADMIN` / `DEFAULT`, validated through an enum. `401` without a valid token, `403` when the role is not enough.
-- **Authorization rules** — listing, reading, deleting users and changing roles are admin-only; a user can update their own profile, an admin can update anyone's.
-- **Last-admin protection** — demoting or deleting the only remaining admin is rejected with `409 Conflict`.
-- **Current user** — `GET /users/me` returns the logged-in user's profile.
+- **Registrazione** — password salvate con hash **Argon2id** (salt casuale per ogni password); l'hash non viene mai restituito dall'API.
+- **Login** — stesso messaggio di errore per email sbagliata *e* password sbagliata, più una verifica su un hash fittizio, così il tempo di risposta non rivela quali email sono registrate.
+- **JWT** — token HS256 firmati con `JWT_SECRET`, scadenza di 30 minuti, `iat`/`exp` in UTC, `jti` univoco. Il token contiene solo l'id dell'utente: ruolo ed esistenza vengono letti dal database a ogni richiesta, quindi un utente declassato o eliminato perde l'accesso immediatamente.
+- **Ruoli** — `ADMIN` / `DEFAULT`, validati tramite enum. `401` senza un token valido, `403` se il ruolo non basta.
+- **Regole di autorizzazione** — elencare, leggere ed eliminare utenti e cambiare i ruoli è riservato agli admin; ogni utente può modificare solo il proprio profilo (display name) e la propria password, admin compresi.
+- **Protezione dell'ultimo admin** — declassare o eliminare l'unico admin rimasto viene rifiutato con `409 Conflict`. Il conteggio degli admin viene letto con `SELECT ... FOR UPDATE`, così due admin che si declassano a vicenda nello stesso momento vengono serializzati invece di superare entrambi il controllo.
+- **Endpoint separato per la password** — `PATCH /users/{id}/password` (solo sé stessi); `PATCH /users/{id}` modifica solo il display name.
+- **Utente corrente** — `GET /users/me` restituisce il profilo dell'utente loggato.
+- **Logout** — ogni token ha un `jti` casuale; `POST /auth/logout` lo salva nella tabella `revoked_tokens` fino alla scadenza del token stesso, e ogni richiesta autenticata rifiuta gli id revocati. Le voci scadute della blocklist vengono eliminate al login. Il logout chiude solo la sessione da cui viene chiamato.
+- **Cambio password** — ogni utente può cambiare solo la propria password e deve inviare quella attuale (`current_password`); una password errata, o un tentativo su un altro account (anche da admin), viene rifiutato con `403`.
+- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, logout, email duplicata, permessi admin, protezione dell'ultimo admin, cambio password e modifica del display name di altri utenti.
 
-### What's missing
+### Cosa manca
 
-- [ ] **Password change** — move it out of `PATCH /users/{id}` into a dedicated endpoint that requires the current password
-- [ ] **UTC timestamps in tokens** — use `datetime.now(timezone.utc)` for `iat`/`exp` (naive local time is read as UTC by PyJWT)
-- [ ] **Logout** — JWTs are stateless, so logout needs server-side revocation (e.g. a token blocklist by `jti`) or short-lived access tokens + revocable refresh tokens
-- [ ] **Email verification** — signed, expiring verification token sent by email; unverified users cannot log in
-- [ ] **Concurrent last-admin check** — two admins demoting each other at the same time can both pass the check; lock the admin rows with `SELECT ... FOR UPDATE` (`with_for_update()`)
-- [ ] **First admin bootstrap** — script to create the initial `ADMIN` user
-- [ ] **Rate limiting** on registration and login
-- [ ] **Automated tests** (pytest + FastAPI `TestClient`)
-- [ ] **`.env.example`**
+- [ ] **Invalidare i token dopo un cambio password** — i token emessi prima del cambio restano validi fino alla scadenza
+- [ ] **Verifica email** — token di verifica firmato e con scadenza inviato via email; gli utenti non verificati non possono fare login
+- [ ] **Creazione del primo admin** — script che crea l'utente `ADMIN` iniziale direttamente tramite service/database (la registrazione non accetta mai un ruolo), senza password scritta nel codice
+- [ ] **Rate limiting** su registrazione e login
+- [ ] **Più test** — registrazione, token scaduti/non validi, eliminazione utenti, cambio password riuscito
+- [ ] **CI** — eseguire test e ruff a ogni push (GitHub Actions)
 
 ## API
 
-| Method | Endpoint | Auth |
+| Metodo | Endpoint | Accesso |
 |---|---|---|
-| `GET` | `/health` | public |
-| `POST` | `/auth/login` | public (form data: `username` = email, `password`) |
-| `POST` | `/users` | public |
+| `GET` | `/health` | pubblico |
+| `POST` | `/auth/login` | pubblico (form data: `username` = email, `password`) |
+| `POST` | `/auth/logout` | utente loggato |
+| `POST` | `/users` | pubblico |
 | `GET` | `/users` | admin |
-| `GET` | `/users/me` | logged in |
+| `GET` | `/users/me` | utente loggato |
 | `GET` | `/users/{id}` | admin |
-| `PATCH` | `/users/{id}` | self or admin |
-| `PATCH` | `/users/{id}/role` | admin (cannot demote the last admin) |
-| `DELETE` | `/users/{id}` | admin (cannot delete the last admin) |
+| `PATCH` | `/users/{id}` | solo sé stessi (display name) |
+| `PATCH` | `/users/{id}/password` | solo sé stessi (body: `current_password`, `password`) |
+| `PATCH` | `/users/{id}/role` | admin (non si può declassare l'ultimo admin) |
+| `DELETE` | `/users/{id}` | admin (non si può eliminare l'ultimo admin) |
 
-Interactive docs: <http://127.0.0.1:8000/docs> (use the **Authorize** button to log in).
+Documentazione interattiva: <http://127.0.0.1:8000/docs> (usa il pulsante **Authorize** per fare login).
 
-## Getting started
+## Avvio
 
-Requirements: Docker Desktop.
+Requisiti: Docker Desktop.
 
-1. Create a `.env` file in the project root:
+1. Copia `.env.example` in `.env` nella root del progetto e compila i valori:
 
    ```env
    MARIADB_USER=...
    MARIADB_PASSWORD=...
    MARIADB_DATABASE=...
-   JWT_SECRET=...   # e.g. python -c "import secrets; print(secrets.token_urlsafe(64))"
+   JWT_SECRET=...   # es. python -c "import secrets; print(secrets.token_urlsafe(64))"
    ```
 
-2. Start the stack — database migrations run automatically on startup:
+   `MARIADB_HOST` e `MARIADB_PORT` vengono impostati da `compose.yml` per il container dell'app.
+
+2. Avvia lo stack — le migrazioni del database vengono applicate automaticamente all'avvio:
 
    ```bash
    docker compose up -d --build
    ```
 
-The API listens on `127.0.0.1:8000`, MariaDB on `127.0.0.1:3307`.
+L'API è in ascolto su `127.0.0.1:8000`, MariaDB su `127.0.0.1:3307`.
 
-### Database migrations
+### Migrazioni del database
 
 ```bash
-docker exec -w /app pf-authentication uv run alembic revision --autogenerate -m "description"
+docker exec -w /app pf-authentication uv run alembic revision --autogenerate -m "descrizione"
 docker exec -w /app pf-authentication uv run alembic upgrade head
 ```
 
-## Tech stack
+### Test e lint
 
-Python 3.14 · FastAPI · SQLAlchemy 2 · Alembic · MariaDB 11 · Argon2 (argon2-cffi) · PyJWT · uv · Docker Compose
+```bash
+docker exec -w /app pf-authentication uv run pytest -v
+docker exec -w /app pf-authentication uv run ruff check .
+docker exec -w /app pf-authentication uv run ruff format .
+```
+
+I test usano un database SQLite temporaneo e non toccano MariaDB.
+
+## Tecnologie
+
+Python 3.14 · FastAPI · SQLAlchemy 2 · Alembic · MariaDB 11 · Argon2 (argon2-cffi) · PyJWT · pytest · Ruff · uv · Docker Compose
+
+## Come è stato realizzato
+
+Ho scritto il codice dell'applicazione e i test personalmente, come progetto di studio. Ho usato Claude (Anthropic) come tutor e revisore: mi ha spiegato i concetti (JWT, Argon2, revoca dei token, lock sulle righe del database), ha revisionato le mie modifiche trovando dei bug e ha scritto questo README. Alcuni piccoli refactor sono stati fatti dall'AI su mia richiesta e poi revisionati da me.
