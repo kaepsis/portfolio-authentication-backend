@@ -1,5 +1,8 @@
+from datetime import UTC, datetime, timedelta
+
 import jwt
 
+from app.auth.tokens import ALG, JWT_SECRET
 from tests.conftest import login, register
 
 
@@ -40,3 +43,13 @@ def test_logout_all(client, user):
     assert client.post("/auth/logout-all", headers=phone).status_code == 204
     assert client.get("/users/me", headers=phone).status_code == 401
     assert client.get("/users/me", headers=pc).status_code == 401
+
+
+def test_expired_token_returns_401(client, user):
+    uid, _ = user
+    expired_date = datetime.now(UTC) - timedelta(minutes=30)
+    expired = jwt.encode(
+        {"sub": str(uid), "jti": "x", "exp": expired_date, "tv": 0}, JWT_SECRET, ALG
+    )
+    headers = {"Authorization": f"Bearer {expired}"}
+    assert client.get("/users/me", headers=headers).status_code == 401
