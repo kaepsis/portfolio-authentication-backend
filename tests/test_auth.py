@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 import jwt
 
 from app.auth.tokens import ALG, JWT_SECRET
-from tests.conftest import login, register
+from tests.conftest import PASSWORD, login, register
 
 
 def test_login_wrong_password_returns_401(client):
@@ -53,3 +53,29 @@ def test_expired_token_returns_401(client, user):
     )
     headers = {"Authorization": f"Bearer {expired}"}
     assert client.get("/users/me", headers=headers).status_code == 401
+
+
+def failed_login(client, email: str) -> None:
+    r = client.post("/auth/login", data={"username": email, "password": "sbagliata1"})
+    assert r.status_code == 401
+
+
+def test_login_blocked_after_5_failures(client):
+    register(client, "a@example.com")
+    for _ in range(5):
+        failed_login(client, "a@example.com")
+    # anche con la password giusta il 6° tentativo è bloccato
+    r = client.post("/auth/login", data={"username": "a@example.com", "password": PASSWORD})
+    assert r.status_code == 429
+    assert r.headers["Retry-After"] == "900"
+
+
+def test_successful_login_resets_counter(client):
+    register(client, "a@example.com")
+    for _ in range(4):
+        failed_login(client, "a@example.com")
+    login(client, "a@example.com")
+    # senza l'azzeramento sarebbero 8 fallimenti e il login darebbe 429
+    for _ in range(4):
+        failed_login(client, "a@example.com")
+    login(client, "a@example.com")

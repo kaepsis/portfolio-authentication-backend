@@ -11,7 +11,7 @@
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 
-API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Alembic** e **MariaDB**, eseguita in Docker: registrazione, login con JWT, ruoli, logout con revoca dei token e invalidazione delle sessioni dopo il cambio password.
+API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Alembic** e **MariaDB**, eseguita in Docker: registrazione, login con JWT, ruoli, logout con revoca dei token, rate limiting del login e invalidazione delle sessioni dopo il cambio password.
 
 **Indice:** [Funzionalità](#funzionalità) · [Dettagli](#dettagli) · [API](#api) · [Avvio](#avvio) · [Struttura](#struttura-del-progetto) · [Tecnologie](#tecnologie) · [Come è stato realizzato](#come-è-stato-realizzato)
 
@@ -27,7 +27,7 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 | Creazione del primo admin | ✅ Fatto | Script da riga di comando, password chiesta senza mostrarla e mai scritta nel codice |
 | Test automatici | ✅ Fatto | pytest + `TestClient` su database SQLite temporaneo |
 | CI | ✅ Fatto | GitHub Actions: ruff e pytest a ogni push su `master` e a ogni pull request |
-| Rate limiting | ❌ Da fare | |
+| Rate limiting | ✅ Fatto | Login bloccato con `429` dopo 5 tentativi falliti in 15 minuti, per coppia email + IP |
 | Verifica email | ❌ Da fare | |
 
 ## Dettagli
@@ -36,6 +36,7 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 
 - **Registrazione** — password salvate con hash **Argon2id** (salt casuale per ogni password); l'hash non viene mai restituito dall'API.
 - **Login** — stesso messaggio di errore per email sbagliata *e* password sbagliata, più una verifica su un hash fittizio, così il tempo di risposta non rivela quali email sono registrate.
+- **Rate limiting sul login** — ogni login fallito viene salvato nella tabella `login_attempts` con email (normalizzata in minuscolo) e IP. Dopo 5 fallimenti in 15 minuti per la stessa coppia email + IP, il login risponde `429 Too Many Requests` con header `Retry-After: 900`, anche se la password è giusta. Il controllo avviene prima della verifica della password, così un client bloccato non fa calcolare Argon2 al server. Un login riuscito azzera il contatore; i tentativi più vecchi della finestra vengono eliminati al login.
 - **Cambio password** — ogni utente può cambiare solo la propria password e deve inviare quella attuale (`current_password`); una password errata, o un tentativo su un altro account (anche da admin), viene rifiutato con `403`.
 
 ### 🎟️ Token e sessioni
@@ -56,12 +57,11 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 
 ### ✅ Qualità
 
-- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, token non validi, scaduti o firmati con una chiave sbagliata, logout, registrazione con email non valida o password troppo corta, email duplicata, permessi admin, eliminazione di un utente da parte di un admin, protezione dell'ultimo admin, logout ovunque, cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
+- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, token non validi, scaduti o firmati con una chiave sbagliata, logout, registrazione con email non valida o password troppo corta, email duplicata, permessi admin, eliminazione di un utente da parte di un admin, protezione dell'ultimo admin, logout ovunque, rate limiting del login (blocco dopo 5 fallimenti e azzeramento dopo un login riuscito), cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
 - **CI** — workflow GitHub Actions (`.github/workflows/ci.yml`): su una macchina pulita installa le dipendenze da `uv.lock` e lancia `ruff check`, `ruff format --check` e `pytest`. Non usa né Docker né MariaDB né il file `.env`: i test girano su SQLite con una chiave JWT finta.
 
 ### 🚧 Cosa manca
 
-- [ ] **Rate limiting** su registrazione e login
 - [ ] **Verifica email** — token di verifica firmato e con scadenza inviato via email; gli utenti non verificati non possono fare login
 
 ## API
@@ -137,7 +137,7 @@ app/
 ├── auth/        # creazione e verifica dei JWT
 ├── cli/         # script da riga di comando (creazione del primo admin)
 ├── db/          # engine e sessioni SQLAlchemy, modelli e ruoli
-├── services/    # logica applicativa: utenti e token revocati
+├── services/    # logica applicativa: utenti, token revocati e tentativi di login
 └── utils/       # hashing delle password, messaggi ed eccezioni HTTP
 migrations/      # migrazioni Alembic
 tests/           # test pytest e fixture
