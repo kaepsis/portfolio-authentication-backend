@@ -1,4 +1,4 @@
-from tests.conftest import register
+from tests.conftest import login, register
 
 
 def test_login_wrong_password_returns_401(client):
@@ -12,3 +12,13 @@ def test_logout_revokes_token(client, user):
     assert client.get("/users/me", headers=headers).status_code == 200
     assert client.post("/auth/logout", headers=headers).status_code == 204
     assert client.get("/users/me", headers=headers).status_code == 401
+
+
+def test_logout_all(client, user):
+    _, phone = user
+    pc = login(client, "user@example.com")
+    assert client.get("/users/me", headers=phone).status_code == 200
+    assert client.get("/users/me", headers=pc).status_code == 200
+    assert client.post("/auth/logout-all", headers=phone).status_code == 204
+    assert client.get("/users/me", headers=phone).status_code == 401
+    assert client.get("/users/me", headers=pc).status_code == 401

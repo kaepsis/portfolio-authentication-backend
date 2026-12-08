@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 
-from app.api.dependencies import TokenClaims
+from app.api.dependencies import CurrentUser, TokenClaims
 from app.auth.tokens import create_access_token
 from app.utils.constants import WWW_HEADERS, build_http_exception
 from app.utils.errors import INCORRECT_MAIL_OR_PASSWORD
@@ -31,3 +31,8 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Reques
 def logout(claims: TokenClaims, request: Request) -> None:
     expires_at: datetime = datetime.fromtimestamp(claims["exp"], UTC).replace(tzinfo=None)
     request.app.state.token_service.revoke(claims["jti"], expires_at)
+
+
+@router.post("/logout-all", status_code=204)
+def logout_all(user: CurrentUser, request: Request) -> None:
+    request.app.state.user_service.revoke_all_tokens(user.id)

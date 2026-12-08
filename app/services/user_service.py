@@ -102,3 +102,9 @@ class UserService:
             user.role = role.value
             session.flush()
             return user
+
+    def revoke_all_tokens(self, user_id: int) -> None:
+        with self.db.session() as session:
+            user: User | None = session.get(User, user_id)
+            if user is not None:
+                user.token_version += 1

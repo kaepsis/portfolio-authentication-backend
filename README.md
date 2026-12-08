@@ -10,7 +10,7 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 | Login | ✅ Fatto | `POST /auth/login` (flusso OAuth2 password) restituisce un access token JWT |
 | Autenticazione JWT | ✅ Fatto | Tutti gli endpoint tranne registrazione, login e health check richiedono un token valido |
 | Autorizzazione per ruoli | ✅ Fatto | Regole solo-admin e solo-sé-stessi, protezione dell'ultimo admin |
-| Logout | ✅ Fatto | `POST /auth/logout` revoca il token corrente (blocklist tramite `jti`) |
+| Logout | ✅ Fatto | `POST /auth/logout` revoca il token corrente (blocklist tramite `jti`); `POST /auth/logout-all` revoca tutti i token dell'utente |
 | Test automatici | 🟡 In corso | pytest + `TestClient` su database SQLite temporaneo |
 | Verifica email | ❌ Da fare | |
 
@@ -25,9 +25,10 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 - **Endpoint separato per la password** — `PATCH /users/{id}/password` (solo sé stessi); `PATCH /users/{id}` modifica solo il display name.
 - **Utente corrente** — `GET /users/me` restituisce il profilo dell'utente loggato.
 - **Logout** — ogni token ha un `jti` casuale; `POST /auth/logout` lo salva nella tabella `revoked_tokens` fino alla scadenza del token stesso, e ogni richiesta autenticata rifiuta gli id revocati. Le voci scadute della blocklist vengono eliminate al login. Il logout chiude solo la sessione da cui viene chiamato.
+- **Logout ovunque** — `POST /auth/logout-all` incrementa la `token_version` dell'utente (lo stesso meccanismo del cambio password), così tutti i suoi token, su qualsiasi dispositivo, smettono di funzionare subito.
 - **Cambio password** — ogni utente può cambiare solo la propria password e deve inviare quella attuale (`current_password`); una password errata, o un tentativo su un altro account (anche da admin), viene rifiutato con `403`.
 - **Invalidazione dei token dopo il cambio password** — ogni utente ha un contatore `token_version`, copiato nel claim `tv` del JWT al login. Il cambio password incrementa il contatore nella stessa transazione, e ogni richiesta autenticata rifiuta i token con un `tv` diverso da quello nel database: tutti i token emessi prima del cambio, su qualsiasi dispositivo, smettono di funzionare subito.
-- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, logout, email duplicata, permessi admin, protezione dell'ultimo admin, cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
+- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, logout, email duplicata, permessi admin, protezione dell'ultimo admin, logout ovunque, cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
 
 ### Cosa manca
 
@@ -44,6 +45,7 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 | `GET` | `/health` | pubblico |
 | `POST` | `/auth/login` | pubblico (form data: `username` = email, `password`) |
 | `POST` | `/auth/logout` | utente loggato |
+| `POST` | `/auth/logout-all` | utente loggato |
 | `POST` | `/users` | pubblico |
 | `GET` | `/users` | admin |
 | `GET` | `/users/me` | utente loggato |
