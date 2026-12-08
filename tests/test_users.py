@@ -6,6 +6,16 @@ def test_duplicate_email_returns_409(client, user):
     assert r.status_code == 409
 
 
+def test_register_invalid_email_returns_422(client):
+    r = client.post("/users", json={"email": "invalid-email", "password": PASSWORD})
+    assert r.status_code == 422
+
+
+def test_register_short_password_returns_422(client):
+    r = client.post("/users", json={"email": "user@example.com", "password": "passwd"})
+    assert r.status_code == 422
+
+
 def test_default_user_cannot_list_users(client, user):
     _, headers = user
     assert client.get("/users", headers=headers).status_code == 403
