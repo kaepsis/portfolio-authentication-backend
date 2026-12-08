@@ -44,6 +44,15 @@ def test_admin_cannot_change_other_users_display_name(client, admin, user):
     assert r.status_code == 403
 
 
+def test_admin_deletes_a_user(client, admin, user):
+    _, admin_headers = admin
+    user_id, user_headers = user
+    assert client.delete(f"/users/{user_id}", headers=admin_headers).status_code == 204
+    assert client.get("/users/me", headers=user_headers).status_code == 401
+    r = client.post("/auth/login", data={"username": "user@example.com", "password": PASSWORD})
+    assert r.status_code == 401
+
+
 def test_password_change_invalidates_old_tokens(client, user):
     uid, old_headers = user
     r = client.patch(
