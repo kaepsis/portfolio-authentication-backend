@@ -35,10 +35,10 @@ class UserService:
         with self.db.session() as session:
             return session.get(User, user_id)
 
-    def create_user(self, email: str, password: str) -> User:
+    def create_user(self, email: str, password: str, role: Role = Role.DEFAULT) -> User:
         try:
             with self.db.session() as session:
-                user = User(email=email, password=hash_password(password))
+                user = User(email=email, password=hash_password(password), role=role.value)
                 session.add(user)
                 session.flush()
                 session.refresh(user)

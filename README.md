@@ -1,6 +1,19 @@
 # portfolio-authentication-backend
 
-API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Alembic** e **MariaDB**, eseguita in Docker.
+[![CI](https://github.com/kaepsis/portfolio-authentication-backend/actions/workflows/ci.yml/badge.svg)](https://github.com/kaepsis/portfolio-authentication-backend/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![SQLAlchemy](https://img.shields.io/badge/SQLAlchemy-2-D71F00?logo=sqlalchemy&logoColor=white)
+![MariaDB](https://img.shields.io/badge/MariaDB-11-003545?logo=mariadb&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
+![JWT](https://img.shields.io/badge/JWT-HS256-000000?logo=jsonwebtokens&logoColor=white)
+![pytest](https://img.shields.io/badge/tested%20with-pytest-0A9EDC?logo=pytest&logoColor=white)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+
+API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Alembic** e **MariaDB**, eseguita in Docker: registrazione, login con JWT, ruoli, logout con revoca dei token e invalidazione delle sessioni dopo il cambio password.
+
+**Indice:** [Funzionalità](#funzionalità) · [Dettagli](#dettagli) · [API](#api) · [Avvio](#avvio) · [Struttura](#struttura-del-progetto) · [Tecnologie](#tecnologie) · [Come è stato realizzato](#come-è-stato-realizzato)
 
 ## Funzionalità
 
@@ -11,32 +24,45 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 | Autenticazione JWT | ✅ Fatto | Tutti gli endpoint tranne registrazione, login e health check richiedono un token valido |
 | Autorizzazione per ruoli | ✅ Fatto | Regole solo-admin e solo-sé-stessi, protezione dell'ultimo admin |
 | Logout | ✅ Fatto | `POST /auth/logout` revoca il token corrente (blocklist tramite `jti`); `POST /auth/logout-all` revoca tutti i token dell'utente |
+| Creazione del primo admin | ✅ Fatto | Script da riga di comando, password chiesta senza mostrarla e mai scritta nel codice |
 | Test automatici | ✅ Fatto | pytest + `TestClient` su database SQLite temporaneo |
 | CI | ✅ Fatto | GitHub Actions: ruff e pytest a ogni push su `master` e a ogni pull request |
+| Rate limiting | ❌ Da fare | |
 | Verifica email | ❌ Da fare | |
 
-### Cosa è fatto
+## Dettagli
+
+### 🔐 Password e login
 
 - **Registrazione** — password salvate con hash **Argon2id** (salt casuale per ogni password); l'hash non viene mai restituito dall'API.
 - **Login** — stesso messaggio di errore per email sbagliata *e* password sbagliata, più una verifica su un hash fittizio, così il tempo di risposta non rivela quali email sono registrate.
+- **Cambio password** — ogni utente può cambiare solo la propria password e deve inviare quella attuale (`current_password`); una password errata, o un tentativo su un altro account (anche da admin), viene rifiutato con `403`.
+
+### 🎟️ Token e sessioni
+
 - **JWT** — token HS256 firmati con `JWT_SECRET`, scadenza di 30 minuti, `iat`/`exp` in UTC, `jti` univoco. Il token contiene solo l'id dell'utente e la sua `token_version` (claim `tv`): ruolo ed esistenza vengono letti dal database a ogni richiesta, quindi un utente declassato o eliminato perde l'accesso immediatamente.
+- **Logout** — ogni token ha un `jti` casuale; `POST /auth/logout` lo salva nella tabella `revoked_tokens` fino alla scadenza del token stesso, e ogni richiesta autenticata rifiuta gli id revocati. Le voci scadute della blocklist vengono eliminate al login. Il logout chiude solo la sessione da cui viene chiamato.
+- **Invalidazione dei token dopo il cambio password** — ogni utente ha un contatore `token_version`, copiato nel claim `tv` del JWT al login. Il cambio password incrementa il contatore nella stessa transazione, e ogni richiesta autenticata rifiuta i token con un `tv` diverso da quello nel database: tutti i token emessi prima del cambio, su qualsiasi dispositivo, smettono di funzionare subito.
+- **Logout ovunque** — `POST /auth/logout-all` incrementa la `token_version` dell'utente (lo stesso meccanismo del cambio password), così tutti i suoi token, su qualsiasi dispositivo, smettono di funzionare subito.
+
+### 👥 Ruoli e autorizzazione
+
 - **Ruoli** — `ADMIN` / `DEFAULT`, validati tramite enum. `401` senza un token valido, `403` se il ruolo non basta.
 - **Regole di autorizzazione** — elencare, leggere ed eliminare utenti e cambiare i ruoli è riservato agli admin; ogni utente può modificare solo il proprio profilo (display name) e la propria password, admin compresi.
 - **Protezione dell'ultimo admin** — declassare o eliminare l'unico admin rimasto viene rifiutato con `409 Conflict`. Il conteggio degli admin viene letto con `SELECT ... FOR UPDATE`, così due admin che si declassano a vicenda nello stesso momento vengono serializzati invece di superare entrambi il controllo.
+- **Primo admin** — la registrazione via API non accetta mai un ruolo: il primo `ADMIN` si crea con uno script da riga di comando che usa direttamente il service, valida email e password con le stesse regole dell'API e chiede la password due volte senza mostrarla a schermo.
 - **Endpoint separato per la password** — `PATCH /users/{id}/password` (solo sé stessi); `PATCH /users/{id}` modifica solo il display name.
 - **Utente corrente** — `GET /users/me` restituisce il profilo dell'utente loggato.
-- **Logout** — ogni token ha un `jti` casuale; `POST /auth/logout` lo salva nella tabella `revoked_tokens` fino alla scadenza del token stesso, e ogni richiesta autenticata rifiuta gli id revocati. Le voci scadute della blocklist vengono eliminate al login. Il logout chiude solo la sessione da cui viene chiamato.
-- **Logout ovunque** — `POST /auth/logout-all` incrementa la `token_version` dell'utente (lo stesso meccanismo del cambio password), così tutti i suoi token, su qualsiasi dispositivo, smettono di funzionare subito.
-- **Cambio password** — ogni utente può cambiare solo la propria password e deve inviare quella attuale (`current_password`); una password errata, o un tentativo su un altro account (anche da admin), viene rifiutato con `403`.
-- **Invalidazione dei token dopo il cambio password** — ogni utente ha un contatore `token_version`, copiato nel claim `tv` del JWT al login. Il cambio password incrementa il contatore nella stessa transazione, e ogni richiesta autenticata rifiuta i token con un `tv` diverso da quello nel database: tutti i token emessi prima del cambio, su qualsiasi dispositivo, smettono di funzionare subito.
+
+### ✅ Qualità
+
 - **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, token non validi, scaduti o firmati con una chiave sbagliata, logout, registrazione con email non valida o password troppo corta, email duplicata, permessi admin, eliminazione di un utente da parte di un admin, protezione dell'ultimo admin, logout ovunque, cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
 - **CI** — workflow GitHub Actions (`.github/workflows/ci.yml`): su una macchina pulita installa le dipendenze da `uv.lock` e lancia `ruff check`, `ruff format --check` e `pytest`. Non usa né Docker né MariaDB né il file `.env`: i test girano su SQLite con una chiave JWT finta.
 
-### Cosa manca
+### 🚧 Cosa manca
 
-- [ ] **Verifica email** — token di verifica firmato e con scadenza inviato via email; gli utenti non verificati non possono fare login
-- [ ] **Creazione del primo admin** — script che crea l'utente `ADMIN` iniziale direttamente tramite service/database (la registrazione non accetta mai un ruolo), senza password scritta nel codice
 - [ ] **Rate limiting** su registrazione e login
+- [ ] **Verifica email** — token di verifica firmato e con scadenza inviato via email; gli utenti non verificati non possono fare login
 
 ## API
 
@@ -78,6 +104,12 @@ Requisiti: Docker Desktop.
    docker compose up -d --build
    ```
 
+3. Crea il primo admin (ti chiede email e password; la password non viene mostrata):
+
+   ```bash
+   docker exec -it -w /app pf-authentication uv run python -m app.cli.create_admin
+   ```
+
 L'API è in ascolto su `127.0.0.1:8000`, MariaDB su `127.0.0.1:3307`.
 
 ### Migrazioni del database
@@ -97,10 +129,25 @@ docker exec -w /app pf-authentication uv run ruff format .
 
 I test usano un database SQLite temporaneo e non toccano MariaDB.
 
+## Struttura del progetto
+
+```text
+app/
+├── api/         # router FastAPI (auth, users) e dependency di autenticazione
+├── auth/        # creazione e verifica dei JWT
+├── cli/         # script da riga di comando (creazione del primo admin)
+├── db/          # engine e sessioni SQLAlchemy, modelli e ruoli
+├── services/    # logica applicativa: utenti e token revocati
+└── utils/       # hashing delle password, messaggi ed eccezioni HTTP
+migrations/      # migrazioni Alembic
+tests/           # test pytest e fixture
+main.py          # crea l'app FastAPI e collega i service
+```
+
 ## Tecnologie
 
-Python 3.14 · FastAPI · SQLAlchemy 2 · Alembic · MariaDB 11 · Argon2 (argon2-cffi) · PyJWT · pytest · Ruff · uv · Docker Compose
+Python 3.14 · FastAPI · SQLAlchemy 2 · Alembic · MariaDB 11 · Argon2 (argon2-cffi) · PyJWT · pytest · Ruff · uv · Docker Compose · GitHub Actions
 
 ## Come è stato realizzato
 
-Ho scritto il codice dell'applicazione e la maggior parte dei test personalmente, come progetto di studio. Ho usato Claude (Anthropic) come tutor e revisore: mi ha spiegato i concetti (JWT, Argon2, revoca dei token, lock sulle righe del database), ha revisionato le mie modifiche trovando dei bug e ha scritto questo README. Alcuni piccoli refactor e alcuni test sono stati scritti dall'AI su mia richiesta e poi revisionati da me.
+Ho scritto il codice dell'applicazione e la maggior parte dei test personalmente, come progetto di studio. Ho usato Claude (Anthropic) come tutor e revisore: mi ha spiegato i concetti (JWT, Argon2, revoca dei token, lock sulle righe del database), ha revisionato le mie modifiche trovando dei bug e ha scritto questo README e la configurazione della CI. Alcuni piccoli refactor e alcuni test sono stati scritti dall'AI su mia richiesta e poi revisionati da me.
