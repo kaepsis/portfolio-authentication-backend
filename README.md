@@ -28,14 +28,14 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 - **Logout ovunque** — `POST /auth/logout-all` incrementa la `token_version` dell'utente (lo stesso meccanismo del cambio password), così tutti i suoi token, su qualsiasi dispositivo, smettono di funzionare subito.
 - **Cambio password** — ogni utente può cambiare solo la propria password e deve inviare quella attuale (`current_password`); una password errata, o un tentativo su un altro account (anche da admin), viene rifiutato con `403`.
 - **Invalidazione dei token dopo il cambio password** — ogni utente ha un contatore `token_version`, copiato nel claim `tv` del JWT al login. Il cambio password incrementa il contatore nella stessa transazione, e ogni richiesta autenticata rifiuta i token con un `tv` diverso da quello nel database: tutti i token emessi prima del cambio, su qualsiasi dispositivo, smettono di funzionare subito.
-- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, logout, registrazione con email non valida o password troppo corta, email duplicata, permessi admin, protezione dell'ultimo admin, logout ovunque, cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
+- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, token non validi o firmati con una chiave sbagliata, logout, registrazione con email non valida o password troppo corta, email duplicata, permessi admin, protezione dell'ultimo admin, logout ovunque, cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
 
 ### Cosa manca
 
 - [ ] **Verifica email** — token di verifica firmato e con scadenza inviato via email; gli utenti non verificati non possono fare login
 - [ ] **Creazione del primo admin** — script che crea l'utente `ADMIN` iniziale direttamente tramite service/database (la registrazione non accetta mai un ruolo), senza password scritta nel codice
 - [ ] **Rate limiting** su registrazione e login
-- [ ] **Più test** — token scaduti/non validi, eliminazione utenti
+- [ ] **Più test** — token scaduti, eliminazione utenti
 - [ ] **CI** — eseguire test e ruff a ogni push (GitHub Actions)
 
 ## API

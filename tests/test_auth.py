@@ -1,3 +1,5 @@
+import jwt
+
 from tests.conftest import login, register
 
 
@@ -5,6 +7,22 @@ def test_login_wrong_password_returns_401(client):
     register(client, "a@example.com")
     r = client.post("/auth/login", data={"username": "a@example.com", "password": "sbagliata1"})
     assert r.status_code == 401
+
+
+def test_invalid_token_returns_401(client):
+    headers = {"Authorization": "Bearer abc"}
+    assert client.get("/users/me", headers=headers).status_code == 401
+
+
+def test_invalid_fake_token_returns_401(client, user):
+    uid, _ = user
+    fake = jwt.encode(
+        {"sub": str(uid), "jti": "x", "exp": 9999999999, "tv": 0},
+        "chiave-sbagliata_chiave-sbagliata",
+        algorithm="HS256",
+    )
+    headers = {"Authorization": f"Bearer {fake}"}
+    assert client.get("/users/me", headers=headers).status_code == 401
 
 
 def test_logout_revokes_token(client, user):
