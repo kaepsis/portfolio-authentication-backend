@@ -18,7 +18,7 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 
 - **Registrazione** — password salvate con hash **Argon2id** (salt casuale per ogni password); l'hash non viene mai restituito dall'API.
 - **Login** — stesso messaggio di errore per email sbagliata *e* password sbagliata, più una verifica su un hash fittizio, così il tempo di risposta non rivela quali email sono registrate.
-- **JWT** — token HS256 firmati con `JWT_SECRET`, scadenza di 30 minuti, `iat`/`exp` in UTC, `jti` univoco. Il token contiene solo l'id dell'utente: ruolo ed esistenza vengono letti dal database a ogni richiesta, quindi un utente declassato o eliminato perde l'accesso immediatamente.
+- **JWT** — token HS256 firmati con `JWT_SECRET`, scadenza di 30 minuti, `iat`/`exp` in UTC, `jti` univoco. Il token contiene solo l'id dell'utente e la sua `token_version` (claim `tv`): ruolo ed esistenza vengono letti dal database a ogni richiesta, quindi un utente declassato o eliminato perde l'accesso immediatamente.
 - **Ruoli** — `ADMIN` / `DEFAULT`, validati tramite enum. `401` senza un token valido, `403` se il ruolo non basta.
 - **Regole di autorizzazione** — elencare, leggere ed eliminare utenti e cambiare i ruoli è riservato agli admin; ogni utente può modificare solo il proprio profilo (display name) e la propria password, admin compresi.
 - **Protezione dell'ultimo admin** — declassare o eliminare l'unico admin rimasto viene rifiutato con `409 Conflict`. Il conteggio degli admin viene letto con `SELECT ... FOR UPDATE`, così due admin che si declassano a vicenda nello stesso momento vengono serializzati invece di superare entrambi il controllo.
@@ -26,15 +26,15 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 - **Utente corrente** — `GET /users/me` restituisce il profilo dell'utente loggato.
 - **Logout** — ogni token ha un `jti` casuale; `POST /auth/logout` lo salva nella tabella `revoked_tokens` fino alla scadenza del token stesso, e ogni richiesta autenticata rifiuta gli id revocati. Le voci scadute della blocklist vengono eliminate al login. Il logout chiude solo la sessione da cui viene chiamato.
 - **Cambio password** — ogni utente può cambiare solo la propria password e deve inviare quella attuale (`current_password`); una password errata, o un tentativo su un altro account (anche da admin), viene rifiutato con `403`.
-- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, logout, email duplicata, permessi admin, protezione dell'ultimo admin, cambio password e modifica del display name di altri utenti.
+- **Invalidazione dei token dopo il cambio password** — ogni utente ha un contatore `token_version`, copiato nel claim `tv` del JWT al login. Il cambio password incrementa il contatore nella stessa transazione, e ogni richiesta autenticata rifiuta i token con un `tv` diverso da quello nel database: tutti i token emessi prima del cambio, su qualsiasi dispositivo, smettono di funzionare subito.
+- **Test** — pytest con `TestClient` di FastAPI; ogni test parte da un database SQLite nuovo, creato dai modelli SQLAlchemy. Coprono login errato, logout, email duplicata, permessi admin, protezione dell'ultimo admin, cambio password (password attuale errata, e invalidazione dei vecchi token dopo un cambio riuscito) e modifica del display name di altri utenti.
 
 ### Cosa manca
 
-- [ ] **Invalidare i token dopo un cambio password** — i token emessi prima del cambio restano validi fino alla scadenza
 - [ ] **Verifica email** — token di verifica firmato e con scadenza inviato via email; gli utenti non verificati non possono fare login
 - [ ] **Creazione del primo admin** — script che crea l'utente `ADMIN` iniziale direttamente tramite service/database (la registrazione non accetta mai un ruolo), senza password scritta nel codice
 - [ ] **Rate limiting** su registrazione e login
-- [ ] **Più test** — registrazione, token scaduti/non validi, eliminazione utenti, cambio password riuscito
+- [ ] **Più test** — registrazione, token scaduti/non validi, eliminazione utenti
 - [ ] **CI** — eseguire test e ruff a ogni push (GitHub Actions)
 
 ## API
@@ -101,4 +101,4 @@ Python 3.14 · FastAPI · SQLAlchemy 2 · Alembic · MariaDB 11 · Argon2 (argon
 
 ## Come è stato realizzato
 
-Ho scritto il codice dell'applicazione e i test personalmente, come progetto di studio. Ho usato Claude (Anthropic) come tutor e revisore: mi ha spiegato i concetti (JWT, Argon2, revoca dei token, lock sulle righe del database), ha revisionato le mie modifiche trovando dei bug e ha scritto questo README. Alcuni piccoli refactor sono stati fatti dall'AI su mia richiesta e poi revisionati da me.
+Ho scritto il codice dell'applicazione e la maggior parte dei test personalmente, come progetto di studio. Ho usato Claude (Anthropic) come tutor e revisore: mi ha spiegato i concetti (JWT, Argon2, revoca dei token, lock sulle righe del database), ha revisionato le mie modifiche trovando dei bug e ha scritto questo README. Alcuni piccoli refactor e alcuni test sono stati scritti dall'AI su mia richiesta e poi revisionati da me.

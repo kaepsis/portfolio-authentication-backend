@@ -1,3 +1,6 @@
+from tests.conftest import PASSWORD, login
+
+
 def test_duplicate_email_returns_409(client, user):
     r = client.post("/users", json={"email": "user@example.com", "password": "altrapass1"})
     assert r.status_code == 409
@@ -29,3 +32,16 @@ def test_admin_cannot_change_other_users_display_name(client, admin, user):
     _, admin_headers = admin
     r = client.patch(f"/users/{user_id}", json={"display_name": "hacked"}, headers=admin_headers)
     assert r.status_code == 403
+
+
+def test_password_change_invalidates_old_tokens(client, user):
+    uid, old_headers = user
+    r = client.patch(
+        f"/users/{uid}/password",
+        headers=old_headers,
+        json={"current_password": PASSWORD, "password": "nuovapass1"},
+    )
+    assert r.status_code == 200
+    assert client.get("/users/me", headers=old_headers).status_code == 401
+    new_headers = login(client, "user@example.com", "nuovapass1")
+    assert client.get("/users/me", headers=new_headers).status_code == 200

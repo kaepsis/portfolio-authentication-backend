@@ -20,6 +20,7 @@ class User(Base):
         String(32), nullable=True, server_default="", default=""
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False, server_default=Role.DEFAULT.value)
+    token_version: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
 
 
 class RevokedToken(Base):

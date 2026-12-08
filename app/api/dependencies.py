@@ -27,8 +27,8 @@ def get_current_user(request: Request, claims: TokenClaims) -> User:
         user_id = int(claims["sub"])
     except ValueError as err:
         raise UNAUTHORIZED from err
-    user = request.app.state.user_service.get_user(user_id)
-    if user is None:
+    user: User = request.app.state.user_service.get_user(user_id)
+    if user is None or claims["tv"] != user.token_version:
         raise UNAUTHORIZED
     return user
 

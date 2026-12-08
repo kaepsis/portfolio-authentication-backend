@@ -87,6 +87,7 @@ class UserService:
             if user is None:
                 return None
             user.password = hash_password(password)
+            user.token_version += 1
             session.flush()
             return user
 

@@ -24,7 +24,7 @@ def login(form: Annotated[OAuth2PasswordRequestForm, Depends()], request: Reques
     if user is None:
         raise build_http_exception(401, INCORRECT_MAIL_OR_PASSWORD, WWW_HEADERS)
     request.app.state.token_service.purge_expired()
-    return Token(access_token=create_access_token(user.id))
+    return Token(access_token=create_access_token(user.id, user.token_version))
 
 
 @router.post("/logout", status_code=204)
