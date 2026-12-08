@@ -1,6 +1,6 @@
 import os
 
-os.environ.setdefault("JWT_SECRET", "dummy-secret")
+os.environ.setdefault("JWT_SECRET", "dummy-secret-for-tests-only-0123456789")
 
 import pytest
 from fastapi.testclient import TestClient
