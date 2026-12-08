@@ -3,6 +3,7 @@ from fastapi import FastAPI
 from app.api.auth_router import router as auth_router
 from app.api.users_router import router as users_router
 from app.db.database import Database
+from app.services.email_service import EmailService
 from app.services.login_attempt_service import LoginAttemptService
 from app.services.token_service import TokenService
 from app.services.user_service import UserService
@@ -17,9 +18,11 @@ class PFAuthentication:
         self.user_service = UserService(db=self.db)
         self.token_service = TokenService(db=self.db)
         self.login_attempt_service = LoginAttemptService(db=self.db)
+        self.email_service = EmailService()
         self.api.state.user_service = self.user_service
         self.api.state.token_service = self.token_service
         self.api.state.login_attempt_service = self.login_attempt_service
+        self.api.state.email_service = self.email_service
         self._register_healthcheck()
 
     def _register_healthcheck(self) -> None:

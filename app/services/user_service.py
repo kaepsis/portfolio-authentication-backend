@@ -35,10 +35,17 @@ class UserService:
         with self.db.session() as session:
             return session.get(User, user_id)
 
-    def create_user(self, email: str, password: str, role: Role = Role.DEFAULT) -> User:
+    def create_user(
+        self, email: str, password: str, role: Role = Role.DEFAULT, is_verified: bool = False
+    ) -> User:
         try:
             with self.db.session() as session:
-                user = User(email=email, password=hash_password(password), role=role.value)
+                user = User(
+                    email=email,
+                    password=hash_password(password),
+                    role=role.value,
+                    is_verified=is_verified,
+                )
                 session.add(user)
                 session.flush()
                 session.refresh(user)
@@ -108,3 +115,11 @@ class UserService:
             user: User | None = session.get(User, user_id)
             if user is not None:
                 user.token_version += 1
+
+    def mark_verified(self, user_id: int) -> bool:
+        with self.db.session() as session:
+            user: User | None = session.get(User, user_id)
+            if user is None:
+                return False
+            user.is_verified = True
+            return True

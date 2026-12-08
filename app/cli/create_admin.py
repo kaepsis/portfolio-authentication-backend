@@ -27,7 +27,9 @@ def main() -> int:
     user_service = UserService(Database())
 
     try:
-        new_user = user_service.create_user(email=email, password=password, role=Role.ADMIN)
+        new_user = user_service.create_user(
+            email=email, password=password, role=Role.ADMIN, is_verified=True
+        )
         print(f"[*] Nuovo admin creato. ID: {new_user.id}")
     except EmailAlreadyExists:
         print("[!] Un utente con questo indirizzo email esiste già!", file=sys.stderr)

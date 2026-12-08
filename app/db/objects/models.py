@@ -21,6 +21,7 @@ class User(Base):
     )
     role: Mapped[str] = mapped_column(String(16), nullable=False, server_default=Role.DEFAULT.value)
     token_version: Mapped[int] = mapped_column(nullable=False, default=0, server_default="0")
+    is_verified: Mapped[bool] = mapped_column(nullable=False, default=False, server_default="0")
 
 
 class RevokedToken(Base):

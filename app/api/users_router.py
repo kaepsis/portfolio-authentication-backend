@@ -2,8 +2,10 @@ from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
 from app.api.dependencies import AdminUser, CurrentUser
+from app.auth.tokens import create_verification_token
 from app.db.objects.models import User
 from app.db.objects.roles import Role
+from app.services.email_service import EmailService
 from app.services.user_service import EmailAlreadyExists, LastAdminError, UserService
 from app.utils.constants import build_http_exception
 from app.utils.errors import (
@@ -61,6 +63,9 @@ def create_user(payload: UserCreate, request: Request) -> UserResponse:
         created: User = service.create_user(payload.email, payload.password)
     except EmailAlreadyExists as err:
         raise build_http_exception(409, EMAIL_ALREADY_REGISTERED) from err
+    email_service: EmailService = request.app.state.email_service
+    verify_token: str = create_verification_token(created.id)
+    email_service.send_verification_email(created.email, verify_token)
     return UserResponse.model_validate(created)
 
 
