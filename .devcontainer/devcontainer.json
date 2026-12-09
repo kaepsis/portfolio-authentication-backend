@@ -1,5 +1,5 @@
 {
-  "name": "pf-admin-dashboard",
+  "name": "pf-authentication",
   "dockerComposeFile": "../compose.yml",
   "service": "app",
   "workspaceFolder": "/app",
