@@ -10,6 +10,7 @@ from app.services.email_service import EmailService
 from app.services.login_attempt_service import LoginAttemptService
 from app.services.token_service import TokenService
 from app.services.user_service import UserService
+from app.utils.log_filters import install_access_log_redaction
 
 LANDING_PAGE = Path(__file__).parent / "app" / "web" / "landing.html"
 
@@ -18,6 +19,7 @@ class PFAuthentication:
     def __init__(
         self, title: str = "Portfolio | Authentication", db: Database | None = None
     ) -> None:
+        install_access_log_redaction()
         self.api = FastAPI(title=title)
         self.db = db or Database()
         self.user_service = UserService(db=self.db)
