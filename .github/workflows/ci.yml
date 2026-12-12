@@ -5,6 +5,9 @@ on:
     branches: [master]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -27,3 +30,33 @@ jobs:
 
       - name: Test
         run: uv run pytest -v
+
+  # Deploy su auth.demo.kaepsis.dev: solo dopo che i test passano, solo per i push su master.
+  # La chiave di deploy-api sul VPS può lanciare un solo comando (/usr/local/bin/deploy-pf-authentication),
+  # qualunque comando venga richiesto via SSH.
+  deploy:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      DEPLOY_HOST: 161.97.130.226
+      KNOWN_HOST: 161.97.130.226 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGUTD9AT8J9yAbiS+XTW5pmDEkzjvhQ5Y5n8vGDwsEdN
+    steps:
+      - name: Configura SSH
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" | tr -d '\r' > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keygen -l -f ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOST" > ~/.ssh/known_hosts
+
+      - name: Deploy sul VPS
+        run: ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes "deploy-api@$DEPLOY_HOST"
+
+      - name: Controlla che l'API risponda
+        run: curl -fsS https://auth.demo.kaepsis.dev/health
