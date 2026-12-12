@@ -1,0 +1,53 @@
+name: pf-authentication-prod
+
+# Produzione sulla VPS: Caddy (installato sull'host) → 127.0.0.1:8001 → app → db.
+# Nessuna porta pubblica: l'app ascolta solo su localhost, il database solo nella rete Docker.
+# Avvio / aggiornamento: git pull && docker compose -f compose.prod.yml up -d --build
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    logging: *logging
+    env_file: .env
+    environment:
+      MARIADB_HOST: db
+      MARIADB_PORT: "3306"
+      # Caddy passa l'IP vero del client in X-Forwarded-For: uvicorn lo usa per il rate limiting.
+      # "*" è sicuro solo perché la porta è pubblicata su 127.0.0.1, quindi ci arriva solo Caddy.
+      FORWARDED_ALLOW_IPS: "*"
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+
+  db:
+    image: mariadb:11
+    restart: unless-stopped
+    logging: *logging
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+      MARIADB_USER: ${MARIADB_USER}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      MARIADB_DATABASE: ${MARIADB_DATABASE}
+    volumes:
+      - db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
+
+volumes:
+  db_data:
