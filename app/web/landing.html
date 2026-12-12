@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Authentication API · Kaepsis</title>
+  <meta name="description" content="API di autenticazione utenti con FastAPI: registrazione con verifica email, login JWT, ruoli, revoca dei token e rate limiting. Demo live.">
+  <meta name="theme-color" content="#0b0b0c">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ef3b3b'/%3E%3Ctext x='16' y='22.5' text-anchor='middle' font-family='monospace' font-size='18' font-weight='700' fill='%23fff'%3EK%3C/text%3E%3C/svg%3E">
+  <style>
+    :root {
+      --bg: #0b0b0c; --surface: #131316; --line: #26262b;
+      --text: #f4f4f5; --muted: #a1a1aa; --red: #ef3b3b; --red-dim: rgba(239, 59, 59, .12);
+      --green: #4ade80;
+      --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+    a { color: inherit; }
+    a:focus-visible { outline: 2px solid var(--red); outline-offset: 3px; border-radius: 6px; }
+    .wrap { width: min(1040px, 100% - 48px); margin-inline: auto; }
+    .red { color: var(--red); }
+    .muted { color: var(--muted); }
+    code { font-family: var(--mono); font-size: .88em; background: var(--surface); border: 1px solid var(--line); padding: .1em .4em; border-radius: 6px; }
+
+    .top { position: sticky; top: 0; z-index: 5; background: rgba(11, 11, 12, .82); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+    .top__inner { display: flex; align-items: center; justify-content: space-between; height: 64px; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--mono); font-weight: 600; }
+    .brand__mark { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: var(--red); color: #fff; font-weight: 700; }
+    nav { display: flex; gap: 22px; }
+    nav a { text-decoration: none; color: var(--muted); font-size: 15px; }
+    nav a:hover { color: var(--text); }
+
+    .hero { padding: 96px 0 72px; position: relative; }
+    .hero::before { content: ""; position: absolute; inset: 20px auto auto -10%; width: 420px; height: 420px; border-radius: 50%; background: radial-gradient(circle, rgba(239, 59, 59, .18), transparent 65%); pointer-events: none; z-index: -1; }
+    .eyebrow { font-family: var(--mono); color: var(--muted); margin: 0 0 18px; }
+    h1 { font-size: clamp(44px, 8vw, 88px); line-height: .98; letter-spacing: -.04em; margin: 0 0 24px; font-weight: 800; }
+    .lead { font-size: clamp(18px, 2.2vw, 21px); color: var(--muted); max-width: 680px; margin: 0 0 28px; }
+    .status { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 13px; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); margin-bottom: 28px; }
+    .status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+    .status.ok .dot { background: var(--green); box-shadow: 0 0 10px rgba(74, 222, 128, .6); }
+    .status.ko .dot { background: var(--red); }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; padding: 11px 20px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); text-decoration: none; font-weight: 600; font-size: 15px; transition: border-color .15s, background .15s, transform .15s; }
+    .btn:hover { border-color: #3f3f46; transform: translateY(-1px); }
+    .btn--primary { background: var(--red); border-color: var(--red); color: #fff; }
+    .btn--primary:hover { background: #d92f2f; border-color: #d92f2f; }
+
+    .section { padding: 64px 0; border-top: 1px solid var(--line); }
+    h2 { font-size: clamp(26px, 4vw, 34px); letter-spacing: -.02em; margin: 0 0 8px; }
+    .num { font-family: var(--mono); font-size: .5em; color: var(--red); vertical-align: middle; margin-right: 10px; }
+    .section__lead { color: var(--muted); margin: 0 0 32px; max-width: 680px; }
+
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 16px; }
+    .feat { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 22px; }
+    .feat h3 { margin: 0 0 8px; font-size: 18px; display: flex; gap: 10px; align-items: baseline; }
+    .feat h3 span { font-family: var(--mono); color: var(--red); font-size: 14px; }
+    .feat p { margin: 0; color: var(--muted); font-size: 15.5px; }
+
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    tr:last-child td { border-bottom: 0; }
+    th { font-weight: 600; color: var(--muted); background: var(--surface); font-size: 13px; text-transform: uppercase; letter-spacing: .05em; }
+    td:nth-child(2) { font-family: var(--mono); }
+    .m { font-family: var(--mono); font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 6px; }
+    .m-get { color: var(--green); background: rgba(74, 222, 128, .1); }
+    .m-post { color: #60a5fa; background: rgba(96, 165, 250, .1); }
+    .m-patch { color: #fbbf24; background: rgba(251, 191, 36, .1); }
+    .m-delete { color: var(--red); background: var(--red-dim); }
+
+    .steps { display: grid; gap: 18px; counter-reset: s; }
+    .step h3 { margin: 0 0 8px; font-size: 17px; }
+    .step h3::before { counter-increment: s; content: counter(s, decimal-leading-zero) " "; font-family: var(--mono); color: var(--red); }
+    pre { margin: 0; background: #08080a; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; overflow-x: auto; font: 14px/1.6 var(--mono); color: #e4e4e7; }
+    pre .c { color: #71717a; }
+
+    .tags { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+    .tags li { font-family: var(--mono); font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line); color: var(--muted); }
+
+    .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; padding: 32px 0 48px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+    .foot a { color: var(--text); }
+    @media (max-width: 600px) { .hero { padding: 64px 0 56px; } nav { gap: 14px; } .nav-extra { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top__inner">
+      <a class="brand" href="https://kaepsis.dev/" aria-label="Torna al portfolio su kaepsis.dev">
+        <span class="brand__mark" aria-hidden="true">K</span>
+        <span>kaepsis<span class="red">.dev</span></span>
+      </a>
+      <nav aria-label="Sezioni">
+        <a class="nav-extra" href="#funzionalita">Funzionalità</a>
+        <a class="nav-extra" href="#endpoint">Endpoint</a>
+        <a href="#prova">Provala</a>
+        <a href="/docs">Docs</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero wrap">
+      <p class="eyebrow"><span class="red">&gt;</span> Progetto del portfolio · backend</p>
+      <h1>Authentication API<span class="red">.</span></h1>
+      <p class="lead">
+        Un servizio di autenticazione utenti completo, pronto da usare come base per altre app:
+        registrazione con verifica dell'email, login con JWT, ruoli, logout con revoca dei token
+        e protezione dagli attacchi a forza bruta.
+      </p>
+      <div class="status" id="status" role="status"><span class="dot" aria-hidden="true"></span><span id="status-text">Controllo lo stato…</span></div>
+      <div class="actions">
+        <a class="btn btn--primary" href="/docs">Documentazione interattiva <span aria-hidden="true">&rarr;</span></a>
+        <a class="btn" href="https://github.com/kaepsis/portfolio-authentication-backend">Codice sorgente</a>
+        <a class="btn" href="/redoc">ReDoc</a>
+      </div>
+    </section>
+
+    <section id="funzionalita" class="section wrap" aria-labelledby="t-funz">
+      <h2 id="t-funz"><span class="num">01</span> Funzionalità</h2>
+      <p class="section__lead">Le scelte di sicurezza sono quelle che si trovano in un servizio vero, non in un esercizio.</p>
+      <div class="grid">
+        <article class="feat">
+          <h3><span>01</span> Password al sicuro</h3>
+          <p>Hash <strong>Argon2id</strong> con salt casuale. Il login dà lo stesso errore e impiega lo stesso tempo per email e password sbagliate, così non rivela quali account esistono.</p>
+        </article>
+        <article class="feat">
+          <h3><span>02</span> Verifica dell'email</h3>
+          <p>Alla registrazione parte un link firmato valido 24 ore. Finché l'email non è verificata il login risponde <code>403</code>.</p>
+        </article>
+        <article class="feat">
+          <h3><span>03</span> JWT revocabili</h3>
+          <p>Token di 30 minuti con <code>jti</code> univoco: logout del singolo token, logout da tutti i dispositivi e invalidazione automatica al cambio password.</p>
+        </article>
+        <article class="feat">
+          <h3><span>04</span> Rate limiting</h3>
+          <p>Dopo 5 login falliti in 15 minuti per la stessa coppia email + IP la risposta diventa <code>429</code>.</p>
+        </article>
+        <article class="feat">
+          <h3><span>05</span> Ruoli e permessi</h3>
+          <p>Admin e utenti normali. Ognuno modifica solo il proprio profilo, e l'ultimo admin non si può declassare, nemmeno con due richieste in contemporanea.</p>
+        </article>
+        <article class="feat">
+          <h3><span>06</span> Testata e in produzione</h3>
+          <p>Test con pytest e CI su GitHub Actions (ruff + pytest). Gira in Docker con MariaDB, dietro Caddy in HTTPS.</p>
+        </article>
+      </div>
+    </section>
+
+    <section id="endpoint" class="section wrap" aria-labelledby="t-end">
+      <h2 id="t-end"><span class="num">02</span> Endpoint</h2>
+      <p class="section__lead">Tutti gli endpoint sono documentati e provabili da <a href="/docs">/docs</a>.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Metodo</th><th>Endpoint</th><th>Accesso</th></tr></thead>
+          <tbody>
+            <tr><td><span class="m m-get">GET</span></td><td>/health</td><td>pubblico</td></tr>
+            <tr><td><span class="m m-post">POST</span></td><td>/users</td><td>pubblico · registrazione</td></tr>
+            <tr><td><span class="m m-get">GET</span></td><td>/auth/verify-email</td><td>pubblico · link dell'email</td></tr>
+            <tr><td><span class="m m-post">POST</span></td><td>/auth/login</td><td>pubblico</td></tr>
+            <tr><td><span class="m m-post">POST</span></td><td>/auth/logout</td><td>utente loggato</td></tr>
+            <tr><td><span class="m m-post">POST</span></td><td>/auth/logout-all</td><td>utente loggato</td></tr>
+            <tr><td><span class="m m-get">GET</span></td><td>/users/me</td><td>utente loggato</td></tr>
+            <tr><td><span class="m m-patch">PATCH</span></td><td>/users/{id}</td><td>solo sé stessi</td></tr>
+            <tr><td><span class="m m-patch">PATCH</span></td><td>/users/{id}/password</td><td>solo sé stessi</td></tr>
+            <tr><td><span class="m m-get">GET</span></td><td>/users</td><td>admin</td></tr>
+            <tr><td><span class="m m-get">GET</span></td><td>/users/{id}</td><td>admin</td></tr>
+            <tr><td><span class="m m-patch">PATCH</span></td><td>/users/{id}/role</td><td>admin</td></tr>
+            <tr><td><span class="m m-delete">DELETE</span></td><td>/users/{id}</td><td>admin</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="prova" class="section wrap" aria-labelledby="t-prova">
+      <h2 id="t-prova"><span class="num">03</span> Provala</h2>
+      <p class="section__lead">Dal terminale con <code>curl</code>, oppure con il pulsante <em>Try it out</em> in <a href="/docs">/docs</a>.</p>
+      <div class="steps">
+        <div class="step">
+          <h3>Registrati</h3>
+<pre>curl -X POST https://auth.demo.kaepsis.dev/users \
+  -H "Content-Type: application/json" \
+  -d '{"email": "tu@example.com", "password": "una-password-lunga"}'</pre>
+        </div>
+        <div class="step">
+          <h3>Verifica l'email</h3>
+          <p class="muted" style="margin:0">Apri il link che ricevi per email: senza verifica il login risponde <code>403</code>.</p>
+        </div>
+        <div class="step">
+          <h3>Fai login e usa il token</h3>
+<pre><span class="c"># il login usa il flusso OAuth2 password: username = email</span>
+TOKEN=$(curl -s -X POST https://auth.demo.kaepsis.dev/auth/login \
+  -d "username=tu@example.com" -d "password=una-password-lunga" | jq -r .access_token)
+
+curl https://auth.demo.kaepsis.dev/users/me -H "Authorization: Bearer $TOKEN"</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="section wrap" aria-labelledby="t-stack">
+      <h2 id="t-stack"><span class="num">04</span> Tecnologie</h2>
+      <ul class="tags" style="margin-top:24px">
+        <li>Python 3.14</li><li>FastAPI</li><li>SQLAlchemy 2</li><li>Alembic</li><li>MariaDB 11</li>
+        <li>Argon2id</li><li>JWT HS256</li><li>pytest</li><li>ruff</li><li>uv</li><li>Docker Compose</li><li>Caddy</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="wrap foot">
+    <span>Un progetto di <a href="https://kaepsis.dev/">Lorenzo Durastante</a></span>
+    <a href="https://github.com/kaepsis/portfolio-authentication-backend">GitHub</a>
+  </footer>
+
+  <script>
+    (function () {
+      var box = document.getElementById("status");
+      var text = document.getElementById("status-text");
+      fetch("/health", { cache: "no-store" })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+        .then(function (d) {
+          if (d.status !== "ok") throw new Error();
+          box.classList.add("ok"); text.textContent = "Online · /health risponde ok";
+        })
+        .catch(function () { box.classList.add("ko"); text.textContent = "Non raggiungibile in questo momento"; });
+    })();
+  </script>
+</body>
+</html>
