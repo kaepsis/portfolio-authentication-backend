@@ -13,6 +13,8 @@
 
 API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Alembic** e **MariaDB**, eseguita in Docker: registrazione con verifica dell'email, login con JWT, ruoli, logout con revoca dei token, rate limiting del login e invalidazione delle sessioni dopo il cambio password.
 
+**🚀 Demo live: <https://auth.demo.kaepsis.dev>** · documentazione interattiva su [/docs](https://auth.demo.kaepsis.dev/docs). Ogni push su `master` viene pubblicato in automatico, dopo che lint e test della CI sono passati.
+
 **Indice:** [Funzionalità](#funzionalità) · [Dettagli](#dettagli) · [API](#api) · [Avvio](#avvio) · [Struttura](#struttura-del-progetto) · [Tecnologie](#tecnologie) · [Come è stato realizzato](#come-è-stato-realizzato)
 
 ## Funzionalità
@@ -80,7 +82,7 @@ API di autenticazione utenti realizzata con **FastAPI**, **SQLAlchemy 2**, **Ale
 | `PATCH` | `/users/{id}/role` | admin (non si può declassare l'ultimo admin) |
 | `DELETE` | `/users/{id}` | admin (non si può eliminare l'ultimo admin) |
 
-Documentazione interattiva: <http://127.0.0.1:8000/docs> (usa il pulsante **Authorize** per fare login).
+Documentazione interattiva: <https://auth.demo.kaepsis.dev/docs> per la demo, <http://127.0.0.1:8000/docs> in locale (usa il pulsante **Authorize** per fare login).
 
 ## Avvio
 
@@ -141,7 +143,8 @@ app/
 ├── cli/         # script da riga di comando (creazione del primo admin)
 ├── db/          # engine e sessioni SQLAlchemy, modelli e ruoli
 ├── services/    # logica applicativa: utenti, token revocati, tentativi di login e invio email
-└── utils/       # hashing delle password, messaggi ed eccezioni HTTP
+├── utils/       # hashing delle password, messaggi, eccezioni HTTP e filtro dei log
+└── web/         # landing page servita su /
 migrations/      # migrazioni Alembic
 tests/           # test pytest e fixture
 main.py          # crea l'app FastAPI e collega i service
